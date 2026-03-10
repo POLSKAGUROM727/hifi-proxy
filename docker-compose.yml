@@ -1,0 +1,10 @@
+services:
+  hifi-proxy:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      # Point this at any hifi-api instance you want
+      - HIFI_API_URL=https://api.monochrome.tf
+    restart: unless-stopped

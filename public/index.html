@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HIFI — Lossless Music</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dashjs/4.7.4/dash.all.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0b;
+    --surface: #111113;
+    --surface2: #18181c;
+    --surface3: #22222a;
+    --border: #2a2a35;
+    --accent: #c9a84c;
+    --accent2: #e8c97a;
+    --text: #e8e8ec;
+    --text2: #9090a0;
+    --text3: #60607a;
+    --danger: #e05a5a;
+    --green: #5ae0a0;
+    --player-h: 96px;
+    --sidebar-w: 340px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    overflow: hidden;
+  }
+
+  /* ─── Layout ─── */
+  #app {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) 1fr;
+    grid-template-rows: 1fr var(--player-h);
+    height: 100vh;
+  }
+
+  #sidebar {
+    grid-row: 1 / 2;
+    grid-column: 1 / 2;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  #main {
+    grid-row: 1 / 2;
+    grid-column: 2 / 3;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #player-bar {
+    grid-row: 2 / 3;
+    grid-column: 1 / 3;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    padding: 0 28px;
+    gap: 24px;
+    position: relative;
+    z-index: 10;
+  }
+
+  /* ─── Sidebar ─── */
+  .sidebar-header {
+    padding: 28px 24px 20px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  .logo span {
+    color: var(--text3);
+    font-style: italic;
+    font-size: 12px;
+    display: block;
+    margin-top: 2px;
+    letter-spacing: 0.15em;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .api-config {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .api-config input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .api-config input:focus { border-color: var(--accent); }
+
+  .api-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text3);
+    flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  .api-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .api-dot.offline { background: var(--danger); }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 12px;
+    text-align: center;
+    cursor: pointer;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text3);
+    transition: color 0.2s;
+    font-family: 'DM Mono', monospace;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .tab:hover:not(.active) { color: var(--text2); }
+
+  .tab-panel { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+  .tab-panel.active { display: flex; }
+
+  /* Queue */
+  #queue-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+
+  .queue-item {
+    display: flex;
+    align-items: center;
+    padding: 10px 16px;
+    gap: 12px;
+    cursor: pointer;
+    transition: background 0.15s;
+    position: relative;
+  }
+
+  .queue-item:hover { background: var(--surface2); }
+  .queue-item.playing { background: rgba(201,168,76,0.07); }
+
+  .queue-num {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text3);
+    width: 16px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .queue-item.playing .queue-num { color: var(--accent); }
+
+  .queue-thumb {
+    width: 36px; height: 36px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--surface3);
+  }
+
+  .queue-info { flex: 1; min-width: 0; }
+  .queue-title {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+  }
+
+  .queue-item.playing .queue-title { color: var(--accent); }
+  .queue-artist {
+    font-size: 11px;
+    color: var(--text3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+
+  .queue-actions {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .queue-item:hover .queue-actions { opacity: 1; }
+
+  .icon-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text3);
+    padding: 4px;
+    border-radius: 4px;
+    transition: color 0.15s, background 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .icon-btn:hover { color: var(--accent); background: var(--surface3); }
+  .icon-btn.danger:hover { color: var(--danger); }
+
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text3);
+    gap: 8px;
+    font-size: 13px;
+    padding: 40px 20px;
+    text-align: center;
+  }
+
+  .empty-icon { font-size: 40px; opacity: 0.4; }
+
+  /* ─── Main Panel ─── */
+  #search-area {
+    padding: 24px 32px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .search-wrap {
+    position: relative;
+    flex: 1;
+  }
+
+  .search-wrap svg {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text3);
+    pointer-events: none;
+  }
+
+  #search-input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    padding: 11px 16px 11px 44px;
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  #search-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(201,168,76,0.1);
+  }
+
+  #search-input::placeholder { color: var(--text3); }
+
+  .search-type-select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    outline: none;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+  }
+
+  .search-btn {
+    background: var(--accent);
+    border: none;
+    color: #0a0a0b;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 22px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    letter-spacing: 0.03em;
+  }
+
+  .search-btn:hover { background: var(--accent2); }
+  .search-btn:active { transform: scale(0.97); }
+
+  /* Results */
+  #content-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0;
+  }
+
+  .content-header {
+    padding: 20px 32px 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .content-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    color: var(--text);
+  }
+
+  .content-count {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text3);
+  }
+
+  /* Track Row */
+  .track-row {
+    display: grid;
+    grid-template-columns: 32px 52px 1fr auto auto auto;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 32px;
+    cursor: pointer;
+    transition: background 0.15s;
+    border-radius: 0;
+    position: relative;
+  }
+
+  .track-row:hover { background: var(--surface2); }
+  .track-row.playing { background: rgba(201,168,76,0.06); }
+
+  .track-row-num {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text3);
+    text-align: right;
+  }
+
+  .track-row.playing .track-row-num { color: var(--accent); }
+
+  .now-playing-bars {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+  }
+
+  .track-row.playing .now-playing-bars { display: flex; }
+  .track-row.playing .track-row-num-text { display: none; }
+
+  .bar {
+    width: 3px;
+    background: var(--accent);
+    border-radius: 2px;
+    animation: bounce 0.8s ease-in-out infinite alternate;
+  }
+
+  .bar:nth-child(1) { height: 8px; animation-delay: 0s; }
+  .bar:nth-child(2) { height: 14px; animation-delay: 0.15s; }
+  .bar:nth-child(3) { height: 10px; animation-delay: 0.3s; }
+
+  @keyframes bounce {
+    from { transform: scaleY(0.4); }
+    to { transform: scaleY(1); }
+  }
+
+  .paused .bar { animation-play-state: paused; }
+
+  .track-thumb {
+    width: 44px; height: 44px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: var(--surface3);
+  }
+
+  .track-info { min-width: 0; }
+
+  .track-name {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+  }
+
+  .track-row.playing .track-name { color: var(--accent); }
+
+  .track-meta {
+    font-size: 12px;
+    color: var(--text3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+
+  .quality-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    color: var(--text3);
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .quality-badge.hires {
+    border-color: rgba(201,168,76,0.4);
+    color: var(--accent);
+  }
+
+  .track-duration {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text3);
+    flex-shrink: 0;
+  }
+
+  .track-row-actions {
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+
+  .track-row:hover .track-row-actions { opacity: 1; }
+
+  /* Artist Result */
+  .artist-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 32px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .artist-row:hover { background: var(--surface2); }
+
+  .artist-avatar {
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--surface3);
+  }
+
+  .artist-name { font-size: 15px; font-weight: 500; }
+  .artist-pop { font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+  /* ─── Now Playing / Player Bar ─── */
+  .player-track {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 280px;
+    flex-shrink: 0;
+  }
+
+  #np-art {
+    width: 56px; height: 56px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: var(--surface3);
+    flex-shrink: 0;
+  }
+
+  #np-title {
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #np-artist {
+    font-size: 12px;
+    color: var(--text3);
+    margin-top: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Controls */
+  .player-controls {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: 600px;
+    min-width: 0;
+  }
+
+  .controls-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ctrl-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text2);
+    padding: 8px;
+    border-radius: 8px;
+    transition: color 0.15s, transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ctrl-btn:hover { color: var(--text); }
+  .ctrl-btn.active { color: var(--accent); }
+
+  .play-btn {
+    width: 44px; height: 44px;
+    background: var(--accent);
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #0a0a0b;
+    transition: background 0.15s, transform 0.1s;
+    margin: 0 6px;
+  }
+
+  .play-btn:hover { background: var(--accent2); transform: scale(1.05); }
+  .play-btn:active { transform: scale(0.96); }
+
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .time-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text3);
+    width: 36px;
+    flex-shrink: 0;
+  }
+
+  .time-label:last-child { text-align: right; }
+
+  .progress-bar {
+    flex: 1;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 2px;
+    cursor: pointer;
+    position: relative;
+    overflow: visible;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    pointer-events: none;
+    position: relative;
+    transition: width 0.1s linear;
+  }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    top: -4px;
+    width: 12px; height: 12px;
+    background: var(--accent2);
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .progress-bar:hover .progress-fill::after { opacity: 1; }
+
+  /* Volume */
+  .player-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 200px;
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+
+  .vol-slider {
+    -webkit-appearance: none;
+    width: 80px;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .vol-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  /* ─── Scrollbar ─── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+  /* ─── Toast ─── */
+  #toast-container {
+    position: fixed;
+    bottom: 110px;
+    right: 24px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+
+  .toast {
+    background: var(--surface3);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    animation: slideIn 0.25s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 300px;
+  }
+
+  .toast.success { border-color: rgba(90,224,160,0.3); }
+  .toast.error { border-color: rgba(224,90,90,0.3); }
+
+  @keyframes slideIn {
+    from { transform: translateX(20px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  /* ─── Loading ─── */
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 40px;
+    color: var(--text3);
+    font-size: 13px;
+  }
+
+  /* ─── Recommendations label ─── */
+  .section-label {
+    padding: 16px 32px 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text3);
+    border-top: 1px solid var(--border);
+    margin-top: 8px;
+  }
+
+  /* ─── Welcome screen ─── */
+  #welcome {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    color: var(--text3);
+    padding: 40px;
+    text-align: center;
+  }
+
+  #welcome h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 32px;
+    color: var(--text2);
+    font-weight: 400;
+  }
+
+  #welcome p { font-size: 14px; max-width: 340px; line-height: 1.6; }
+
+  #welcome .wv {
+    font-size: 60px;
+    opacity: 0.15;
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+  }
+
+  /* Download progress */
+  .dl-progress {
+    position: fixed;
+    bottom: 110px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 20px;
+    display: none;
+    align-items: center;
+    gap: 14px;
+    font-size: 13px;
+    z-index: 200;
+    min-width: 280px;
+  }
+
+  .dl-progress.active { display: flex; }
+
+  .dl-bar-wrap {
+    flex: 1;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .dl-bar {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.3s;
+    width: 0%;
+  }
+
+  /* Hidden audio */
+  #audio { display: none; }
+</style>
+</head>
+<body>
+
+<audio id="audio"></audio>
+<video id="dash-video" style="display:none"></video>
+
+<div id="toast-container"></div>
+
+<div class="dl-progress" id="dl-progress">
+  <div class="spinner"></div>
+  <div>
+    <div id="dl-label" style="font-weight:500">Downloading…</div>
+    <div id="dl-sub" style="font-size:11px;color:var(--text3);margin-top:2px"></div>
+  </div>
+  <div class="dl-bar-wrap"><div class="dl-bar" id="dl-bar"></div></div>
+</div>
+
+<div id="app">
+
+  <!-- ─── Sidebar ─── -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">HIFI <span>lossless streaming</span></div>
+      <div class="api-config">
+        <div class="api-dot" id="api-dot"></div>
+        <input type="text" id="api-url" placeholder="https://api.monochrome.tf" value="https://api.monochrome.tf">
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="queue">Queue</div>
+      <div class="tab" data-tab="history">History</div>
+    </div>
+
+    <div class="tab-panel active" id="tab-queue">
+      <div id="queue-list">
+        <div class="empty-state">
+          <div class="empty-icon">♫</div>
+          <div>Your queue is empty</div>
+          <div style="font-size:11px;color:var(--text3)">Search and add tracks to play</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="tab-history">
+      <div id="history-list">
+        <div class="empty-state">
+          <div class="empty-icon">◷</div>
+          <div>No history yet</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ─── Main ─── -->
+  <main id="main">
+    <div id="search-area">
+      <div class="search-wrap">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="text" id="search-input" placeholder="Search tracks, artists…" autocomplete="off">
+      </div>
+      <select class="search-type-select" id="search-type">
+        <option value="s">Tracks</option>
+        <option value="a">Artists</option>
+      </select>
+      <select class="search-type-select" id="stream-quality" title="Streaming quality">
+        <option value="HIGH">AAC 320</option>
+        <option value="LOSSLESS">FLAC</option>
+        <option value="HI_RES_LOSSLESS">Hi-Res</option>
+        <option value="LOW">AAC 96</option>
+      </select>
+      <button class="search-btn" id="search-btn">Search</button>
+    </div>
+
+    <div id="content-area">
+      <div id="welcome">
+        <div class="wv">♪</div>
+        <h2>Lossless Music</h2>
+        <p>Connected to your hifi-api instance. Search for tracks or artists to get started.</p>
+      </div>
+      <div id="results-container" style="display:none"></div>
+    </div>
+  </main>
+
+  <!-- ─── Player Bar ─── -->
+  <div id="player-bar">
+    <!-- Track info -->
+    <div class="player-track">
+      <img id="np-art" src="" alt="">
+      <div style="min-width:0">
+        <div id="np-title" style="color:var(--text3);font-size:13px">Nothing playing</div>
+        <div id="np-artist"></div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="player-controls">
+      <div class="controls-row">
+        <button class="ctrl-btn" id="btn-shuffle" title="Shuffle">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+        <button class="ctrl-btn" id="btn-prev" title="Previous">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button class="play-btn" id="btn-play">
+          <svg id="play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="pause-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <button class="ctrl-btn" id="btn-next" title="Next">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2.5-6 6-4.25v8.5z" style="display:none"/><path d="M18 6h-2v12h2zm-3.5 6L6 6v12z"/></svg>
+        </button>
+        <button class="ctrl-btn" id="btn-repeat" title="Repeat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+      </div>
+      <div class="progress-row">
+        <span class="time-label" id="time-current">0:00</span>
+        <div class="progress-bar" id="progress-bar">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <span class="time-label" id="time-total">0:00</span>
+      </div>
+    </div>
+
+    <!-- Right: volume + quality info -->
+    <div class="player-right">
+      <span id="np-quality" style="font-family:'DM Mono',monospace;font-size:10px;color:var(--text3);letter-spacing:0.05em"></span>
+      <button class="ctrl-btn" id="btn-vol">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+      </button>
+      <input type="range" class="vol-slider" id="vol-slider" min="0" max="100" value="100">
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────
+const state = {
+  queue: [],
+  history: [],
+  currentIndex: -1,
+  playing: false,
+  shuffle: false,
+  repeat: 'none', // none | one | all
+  duration: 0,
+  currentTime: 0,
+  dashPlayer: null,
+};
+
+// ─── DOM ──────────────────────────────────────────────────────
+const audio = document.getElementById('audio');
+const dashVideo = document.getElementById('dash-video');
+const $ = id => document.getElementById(id);
+
+// ─── API ──────────────────────────────────────────────────────
+// All API calls go through /api/* on this server (proxy strips the prefix
+// and forwards to hifi-api, adding auth headers if needed).
+// All Tidal CDN audio goes through /proxy?url=... on this server.
+// This means zero CORS issues — the browser only ever talks to localhost.
+
+function apiBase() {
+  // When served from the proxy server, use relative paths.
+  // If someone opens the file directly (file://), fall back to the configured URL.
+  if (window.location.protocol !== 'file:') return '/api';
+  return ($('api-url').value || 'https://api.monochrome.tf').replace(/\/$/, '');
+}
+
+function proxyAudioUrl(cdnUrl, filename, forStream = false) {
+  if (window.location.protocol === 'file:') return cdnUrl; // can't use proxy in file mode
+  const params = new URLSearchParams({ url: cdnUrl });
+  if (filename) params.set('filename', filename);
+  if (forStream) params.set('stream', '1');
+  return '/proxy?' + params.toString();
+}
+
+async function apiFetch(path) {
+  const r = await fetch(apiBase() + path);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+
+// Check API connectivity
+async function pingApi() {
+  const dot = $('api-dot');
+  try {
+    const endpoint = window.location.protocol !== 'file:'
+      ? '/api/search/?s=test'
+      : (($('api-url').value || 'https://api.monochrome.tf') + '/search/?s=test');
+    const r = await fetch(endpoint, { signal: AbortSignal.timeout(4000) });
+    dot.className = 'api-dot ' + (r.ok ? 'online' : 'offline');
+  } catch {
+    dot.className = 'api-dot offline';
+  }
+}
+
+$('api-url').addEventListener('change', pingApi);
+pingApi();
+
+// ─── Helpers ──────────────────────────────────────────────────
+function coverUrl(coverId, size = '640x640') {
+  if (!coverId) return '';
+  return `https://resources.tidal.com/images/${coverId.replace(/-/g, '/')}/${size}.jpg`;
+}
+
+function fmtTime(s) {
+  if (!s || isNaN(s)) return '0:00';
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${sec.toString().padStart(2, '0')}`;
+}
+
+function qualityLabel(q) {
+  const map = { HI_RES_LOSSLESS: 'HI-RES', LOSSLESS: 'FLAC', HIGH: 'AAC 320', LOW: 'AAC 96' };
+  return map[q] || q || '';
+}
+
+function toast(msg, type = 'info', icon = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `${icon ? `<span>${icon}</span>` : ''}<span>${msg}</span>`;
+  $('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// ─── Search ───────────────────────────────────────────────────
+async function doSearch() {
+  const q = $('search-input').value.trim();
+  if (!q) return;
+  const type = $('search-type').value;
+  const container = $('results-container');
+  $('welcome').style.display = 'none';
+  container.style.display = 'block';
+  container.innerHTML = `<div class="loading-row"><div class="spinner"></div>Searching…</div>`;
+  try {
+    const data = await apiFetch(`/search/?${type}=${encodeURIComponent(q)}`);
+    renderResults(data.data, type);
+  } catch (e) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">⚠</div><div>Search failed: ${e.message}</div><div style="font-size:11px">Check your API URL and connection</div></div>`;
+  }
+}
+
+$('search-btn').addEventListener('click', doSearch);
+$('search-input').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+function renderResults(data, type) {
+  const container = $('results-container');
+  container.innerHTML = '';
+
+  if (type === 's') {
+    const items = data.items || [];
+    if (!items.length) {
+      container.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div>No tracks found</div></div>`;
+      return;
+    }
+    const header = document.createElement('div');
+    header.className = 'content-header';
+    header.innerHTML = `<span class="content-title">Tracks</span><span class="content-count">${items.length} results</span>`;
+    container.appendChild(header);
+    items.forEach((track, i) => container.appendChild(makeTrackRow(track, i + 1)));
+  } else if (type === 'a') {
+    const artists = (data.artists && data.artists.items) || data.items || [];
+    if (!artists.length) {
+      container.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div>No artists found</div></div>`;
+      return;
+    }
+    const header = document.createElement('div');
+    header.className = 'content-header';
+    header.innerHTML = `<span class="content-title">Artists</span><span class="content-count">${artists.length} results</span>`;
+    container.appendChild(header);
+    artists.forEach(artist => container.appendChild(makeArtistRow(artist)));
+  }
+}
+
+function makeTrackRow(track, num) {
+  const row = document.createElement('div');
+  row.className = 'track-row';
+  row.dataset.id = track.id;
+
+  const hasHiRes = track.mediaMetadata?.tags?.includes('HIRES_LOSSLESS');
+  const cover = coverUrl(track.album?.cover, '80x80');
+
+  row.innerHTML = `
+    <div class="track-row-num">
+      <span class="track-row-num-text">${num}</span>
+      <div class="now-playing-bars">
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+      </div>
+    </div>
+    <img class="track-thumb" src="${cover}" loading="lazy" onerror="this.style.opacity=0">
+    <div class="track-info">
+      <div class="track-name">${escHtml(track.title)}${track.version ? `<span style="color:var(--text3);font-size:11px"> — ${escHtml(track.version)}</span>` : ''}</div>
+      <div class="track-meta">${escHtml(track.artist?.name || '')} · ${escHtml(track.album?.title || '')}</div>
+    </div>
+    <span class="quality-badge ${hasHiRes ? 'hires' : ''}">${hasHiRes ? 'HI-RES' : 'FLAC'}</span>
+    <span class="track-duration">${fmtTime(track.duration)}</span>
+    <div class="track-row-actions">
+      <button class="icon-btn" title="Play Next" onclick="event.stopPropagation();playNext(${JSON.stringify(JSON.stringify(track))})">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/><line x1="19" y1="3" x2="19" y2="21"/></svg>
+      </button>
+      <button class="icon-btn" title="Add to Queue" onclick="event.stopPropagation();addToQueue(${JSON.stringify(JSON.stringify(track))})">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      </button>
+      <button class="icon-btn" title="Download" onclick="event.stopPropagation();downloadTrack(${JSON.stringify(JSON.stringify(track))})">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+    </div>
+  `;
+
+  row.addEventListener('click', () => {
+    // Replace queue from this track onwards (play immediately)
+    const tracks = [...document.querySelectorAll('.track-row')].map(r => {
+      try { return JSON.parse(r.dataset.trackJson); } catch { return null; }
+    }).filter(Boolean);
+    // Find this track's index among results
+    const allRows = [...document.querySelectorAll('.track-row')];
+    const idx = allRows.indexOf(row);
+    // Store track JSON on row for retrieval
+    const rowTrackJson = track;
+    playSingle(rowTrackJson);
+  });
+
+  row.dataset.trackJson = JSON.stringify(track);
+  return row;
+}
+
+function makeArtistRow(artist) {
+  const row = document.createElement('div');
+  row.className = 'artist-row';
+  const pic = artist.picture ? coverUrl(artist.picture, '160x160') : '';
+  row.innerHTML = `
+    <img class="artist-avatar" src="${pic}" loading="lazy" onerror="this.style.opacity=0">
+    <div>
+      <div class="artist-name">${escHtml(artist.name)}</div>
+      <div class="artist-pop">Popularity ${artist.popularity || '–'}</div>
+    </div>
+  `;
+  row.addEventListener('click', () => searchArtistTracks(artist.name));
+  return row;
+}
+
+async function searchArtistTracks(name) {
+  const container = $('results-container');
+  container.innerHTML = `<div class="loading-row"><div class="spinner"></div>Loading artist…</div>`;
+  $('search-input').value = name;
+  $('search-type').value = 's';
+  try {
+    const data = await apiFetch(`/search/?s=${encodeURIComponent(name)}`);
+    renderResults(data.data, 's');
+  } catch (e) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">⚠</div><div>${e.message}</div></div>`;
+  }
+}
+
+function escHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─── Queue Management ─────────────────────────────────────────
+function playSingle(track) {
+  // Insert at start of queue (before current if playing, else as first)
+  if (state.currentIndex >= 0) {
+    // Insert after current
+    state.queue.splice(state.currentIndex + 1, 0, track);
+    state.currentIndex++;
+    playIndex(state.currentIndex);
+  } else {
+    state.queue.unshift(track);
+    state.currentIndex = 0;
+    playIndex(0);
+  }
+  updateQueueUI();
+}
+
+function addToQueue(trackJson) {
+  const track = JSON.parse(trackJson);
+  state.queue.push(track);
+  updateQueueUI();
+  toast(`Added "${track.title}" to queue`, 'success', '✓');
+}
+
+function playNext(trackJson) {
+  const track = JSON.parse(trackJson);
+  const insertAt = state.currentIndex >= 0 ? state.currentIndex + 1 : 0;
+  state.queue.splice(insertAt, 0, track);
+  updateQueueUI();
+  toast(`"${track.title}" will play next`, 'success', '⏭');
+}
+
+function removeFromQueue(idx) {
+  state.queue.splice(idx, 1);
+  if (idx < state.currentIndex) state.currentIndex--;
+  else if (idx === state.currentIndex) {
+    // Stop if removing current
+    state.currentIndex = Math.min(state.currentIndex, state.queue.length - 1);
+    if (state.queue.length === 0) { stopPlayback(); }
+    else { playIndex(state.currentIndex); }
+  }
+  updateQueueUI();
+}
+
+function updateQueueUI() {
+  const list = $('queue-list');
+  if (!state.queue.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">♫</div><div>Your queue is empty</div><div style="font-size:11px;color:var(--text3)">Search and add tracks to play</div></div>`;
+    return;
+  }
+  list.innerHTML = '';
+  state.queue.forEach((track, i) => {
+    const item = document.createElement('div');
+    item.className = 'queue-item' + (i === state.currentIndex ? ' playing' : '');
+    const cover = coverUrl(track.album?.cover, '80x80');
+    item.innerHTML = `
+      <span class="queue-num">${i + 1}</span>
+      <img class="queue-thumb" src="${cover}" loading="lazy" onerror="this.style.opacity=0">
+      <div class="queue-info">
+        <div class="queue-title">${escHtml(track.title)}</div>
+        <div class="queue-artist">${escHtml(track.artist?.name || '')}</div>
+      </div>
+      <div class="queue-actions">
+        <button class="icon-btn danger" title="Remove" onclick="event.stopPropagation();removeFromQueue(${i})">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    `;
+    item.addEventListener('click', () => playIndex(i));
+    list.appendChild(item);
+  });
+}
+
+// ─── Playback ─────────────────────────────────────────────────
+// Quality fallback order for playback (AAC first — widest browser support, no CORS issues)
+const PLAYBACK_QUALITY_ORDER = ['HIGH', 'LOSSLESS', 'LOW'];
+
+async function playIndex(idx) {
+  if (idx < 0 || idx >= state.queue.length) return;
+  state.currentIndex = idx;
+  const track = state.queue[idx];
+  updateNowPlaying(track);
+  updateQueueUI();
+  markPlayingRow(track.id);
+
+  // Add to history
+  state.history.unshift(track);
+  if (state.history.length > 50) state.history.pop();
+  updateHistoryUI();
+
+  // Stop any existing playback
+  if (state.dashPlayer) { state.dashPlayer.reset(); state.dashPlayer = null; }
+  audio.pause();
+  audio.src = '';
+
+  const preferredQuality = $('stream-quality').value;
+  // Build quality attempt order: preferred first, then fallbacks
+  const fallbacks = ['HIGH', 'LOSSLESS', 'LOW'].filter(q => q !== preferredQuality);
+  const qualityOrder = [preferredQuality, ...fallbacks];
+
+  let played = false;
+  for (const quality of qualityOrder) {
+    try {
+      const trackData = await apiFetch(`/track/?id=${track.id}&quality=${quality}`);
+      const manifest = trackData.data.manifest;
+      const mimeType = trackData.data.manifestMimeType;
+
+      if (mimeType === 'application/dash+xml') {
+        // DASH (Hi-Res) — use dash.js with a hidden <video> element
+        const success = await tryPlayDash(manifest, trackData.data);
+        if (success) { played = true; break; }
+        continue; // try next quality
+      } else {
+        // BTS manifest — direct CDN URL
+        const decoded = JSON.parse(atob(manifest));
+        const url = decoded.urls[0];
+        const success = await tryPlayDirect(url, decoded.mimeType, trackData.data);
+        if (success) { played = true; break; }
+        continue;
+      }
+    } catch (e) {
+      console.warn(`Quality ${quality} failed:`, e.message);
+      // try next quality
+    }
+  }
+
+  if (!played) {
+    toast('Playback failed — all quality levels unavailable. Try a different track.', 'error', '⚠');
+  } else {
+    loadRecommendations(track.id);
+  }
+}
+
+async function tryPlayDirect(url, mimeType, trackData) {
+  // Route through our proxy server so the browser avoids Tidal CDN CORS.
+  // The proxy forwards Range headers so seeking works correctly.
+  const proxied = proxyAudioUrl(url, null, true);
+  return new Promise(resolve => {
+    const onCanPlay = () => {
+      cleanup();
+      audio.play().then(() => {
+        setPlayingState(true);
+        updateQualityLabel(trackData);
+        resolve(true);
+      }).catch(() => resolve(false));
+    };
+    const onError = () => { cleanup(); resolve(false); };
+    const cleanup = () => {
+      audio.removeEventListener('canplay', onCanPlay);
+      audio.removeEventListener('error', onError);
+    };
+    audio.addEventListener('canplay', onCanPlay, { once: true });
+    audio.addEventListener('error', onError, { once: true });
+    audio.src = proxied;
+    audio.load();
+  });
+}
+
+async function tryPlayDash(manifestBase64, trackData) {
+  if (!window.dashjs) return false;
+  return new Promise(resolve => {
+    try {
+      const mpdText = atob(manifestBase64);
+      const blob = new Blob([mpdText], { type: 'application/dash+xml' });
+      const mpdUrl = URL.createObjectURL(blob);
+      if (state.dashPlayer) state.dashPlayer.reset();
+      const player = dashjs.MediaPlayer().create();
+      dashVideo.style.display = 'none';
+      player.initialize(dashVideo, mpdUrl, true);
+      player.setVolume($('vol-slider').value / 100);
+      state.dashPlayer = player;
+
+      const onStart = () => {
+        player.off(dashjs.MediaPlayer.events.PLAYBACK_STARTED, onStart);
+        player.off(dashjs.MediaPlayer.events.ERROR, onErr);
+        setPlayingState(true);
+        updateQualityLabel(trackData);
+        dashVideo.addEventListener('timeupdate', syncDashProgress);
+        dashVideo.addEventListener('ended', onTrackEnded);
+        resolve(true);
+      };
+      const onErr = () => {
+        player.off(dashjs.MediaPlayer.events.PLAYBACK_STARTED, onStart);
+        player.off(dashjs.MediaPlayer.events.ERROR, onErr);
+        state.dashPlayer.reset();
+        state.dashPlayer = null;
+        resolve(false);
+      };
+      player.on(dashjs.MediaPlayer.events.PLAYBACK_STARTED, onStart);
+      player.on(dashjs.MediaPlayer.events.ERROR, onErr);
+      // timeout if DASH never starts
+      setTimeout(() => onErr(), 8000);
+    } catch { resolve(false); }
+  });
+}
+
+function syncDashProgress() {
+  state.currentTime = dashVideo.currentTime;
+  state.duration = dashVideo.duration || 0;
+  updateProgressUI();
+}
+
+function updateQualityLabel(trackData) {
+  let label = qualityLabel(trackData.audioQuality);
+  if (trackData.bitDepth && trackData.sampleRate) {
+    label += ` · ${trackData.bitDepth}bit/${Math.round(trackData.sampleRate / 1000)}kHz`;
+  }
+  $('np-quality').textContent = label;
+}
+
+function setPlayingState(playing) {
+  state.playing = playing;
+  $('play-icon').style.display = playing ? 'none' : '';
+  $('pause-icon').style.display = playing ? '' : 'none';
+  // Sync bars pause state
+  document.querySelectorAll('.now-playing-bars').forEach(el => {
+    el.classList.toggle('paused', !playing);
+  });
+}
+
+function stopPlayback() {
+  audio.pause();
+  audio.src = '';
+  if (state.dashPlayer) { state.dashPlayer.reset(); state.dashPlayer = null; }
+  setPlayingState(false);
+  state.currentIndex = -1;
+  $('np-title').textContent = 'Nothing playing';
+  $('np-title').style.color = 'var(--text3)';
+  $('np-artist').textContent = '';
+  $('np-art').src = '';
+  $('np-quality').textContent = '';
+  $('progress-fill').style.width = '0%';
+  $('time-current').textContent = '0:00';
+  $('time-total').textContent = '0:00';
+}
+
+function updateNowPlaying(track) {
+  $('np-title').textContent = track.title;
+  $('np-title').style.color = '';
+  $('np-artist').textContent = track.artist?.name || '';
+  const cover = coverUrl(track.album?.cover);
+  $('np-art').src = cover;
+}
+
+function markPlayingRow(trackId) {
+  document.querySelectorAll('.track-row').forEach(r => {
+    r.classList.toggle('playing', r.dataset.id == trackId);
+  });
+}
+
+// Audio events
+audio.addEventListener('timeupdate', () => {
+  state.currentTime = audio.currentTime;
+  state.duration = audio.duration || 0;
+  updateProgressUI();
+});
+
+audio.addEventListener('ended', onTrackEnded);
+audio.addEventListener('play', () => setPlayingState(true));
+audio.addEventListener('pause', () => setPlayingState(false));
+// Note: individual playback errors are handled inside tryPlayDirect; this catches unexpected errors
+audio.addEventListener('error', e => {
+  if (audio.src && state.playing) {
+    console.warn('Audio element error:', e);
+  }
+});
+
+function onTrackEnded() {
+  if (state.repeat === 'one') {
+    playIndex(state.currentIndex);
+  } else if (state.currentIndex < state.queue.length - 1) {
+    playIndex(state.currentIndex + 1);
+  } else if (state.repeat === 'all' && state.queue.length > 0) {
+    playIndex(0);
+  } else {
+    setPlayingState(false);
+  }
+}
+
+function updateProgressUI() {
+  const pct = state.duration > 0 ? (state.currentTime / state.duration) * 100 : 0;
+  $('progress-fill').style.width = pct + '%';
+  $('time-current').textContent = fmtTime(state.currentTime);
+  $('time-total').textContent = fmtTime(state.duration);
+}
+
+// Progress bar seek
+$('progress-bar').addEventListener('click', e => {
+  const rect = $('progress-bar').getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  const t = pct * state.duration;
+  if (state.dashPlayer) { dashVideo.currentTime = t; }
+  else { audio.currentTime = t; }
+});
+
+// ─── Controls ─────────────────────────────────────────────────
+$('btn-play').addEventListener('click', () => {
+  if (state.dashPlayer) {
+    if (dashVideo.paused) { dashVideo.play(); setPlayingState(true); }
+    else { dashVideo.pause(); setPlayingState(false); }
+    return;
+  }
+  if (state.currentIndex < 0 && state.queue.length > 0) {
+    playIndex(0); return;
+  }
+  if (audio.paused) { audio.play(); setPlayingState(true); }
+  else { audio.pause(); setPlayingState(false); }
+});
+
+$('btn-next').addEventListener('click', () => {
+  if (state.shuffle) {
+    const next = Math.floor(Math.random() * state.queue.length);
+    playIndex(next);
+  } else if (state.currentIndex < state.queue.length - 1) {
+    playIndex(state.currentIndex + 1);
+  }
+});
+
+$('btn-prev').addEventListener('click', () => {
+  const t = state.dashPlayer ? dashVideo.currentTime : audio.currentTime;
+  if (t > 3) {
+    if (state.dashPlayer) dashVideo.currentTime = 0;
+    else audio.currentTime = 0;
+  } else if (state.currentIndex > 0) {
+    playIndex(state.currentIndex - 1);
+  }
+});
+
+$('btn-shuffle').addEventListener('click', () => {
+  state.shuffle = !state.shuffle;
+  $('btn-shuffle').classList.toggle('active', state.shuffle);
+});
+
+$('btn-repeat').addEventListener('click', () => {
+  const modes = ['none', 'one', 'all'];
+  state.repeat = modes[(modes.indexOf(state.repeat) + 1) % 3];
+  $('btn-repeat').classList.toggle('active', state.repeat !== 'none');
+  const labels = { none: '', one: '1', all: '∞' };
+  $('btn-repeat').title = 'Repeat ' + (state.repeat || 'off');
+});
+
+// Volume
+$('vol-slider').addEventListener('input', e => {
+  const v = e.target.value / 100;
+  audio.volume = v;
+  if (state.dashPlayer) state.dashPlayer.setVolume(v);
+});
+
+// ─── Tabs ─────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    $('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ─── History ──────────────────────────────────────────────────
+function updateHistoryUI() {
+  const list = $('history-list');
+  if (!state.history.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">◷</div><div>No history yet</div></div>`;
+    return;
+  }
+  list.innerHTML = '';
+  state.history.forEach((track, i) => {
+    const item = document.createElement('div');
+    item.className = 'queue-item';
+    const cover = coverUrl(track.album?.cover, '80x80');
+    item.innerHTML = `
+      <span class="queue-num">${i + 1}</span>
+      <img class="queue-thumb" src="${cover}" loading="lazy" onerror="this.style.opacity=0">
+      <div class="queue-info">
+        <div class="queue-title">${escHtml(track.title)}</div>
+        <div class="queue-artist">${escHtml(track.artist?.name || '')}</div>
+      </div>
+      <div class="queue-actions">
+        <button class="icon-btn" title="Play Next" onclick="event.stopPropagation();playNext(${JSON.stringify(JSON.stringify(track))})">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/><line x1="19" y1="3" x2="19" y2="21"/></svg>
+        </button>
+      </div>
+    `;
+    item.addEventListener('click', () => playSingle(track));
+    list.appendChild(item);
+  });
+}
+
+// ─── Recommendations ──────────────────────────────────────────
+async function loadRecommendations(trackId) {
+  try {
+    const data = await apiFetch(`/recommendations/?id=${trackId}`);
+    const items = data.data?.items || [];
+    if (!items.length) return;
+    const container = $('results-container');
+    // Remove old recs
+    const oldRecs = container.querySelector('.recs-section');
+    if (oldRecs) oldRecs.remove();
+    const section = document.createElement('div');
+    section.className = 'recs-section';
+    section.innerHTML = `<div class="section-label">Recommended</div>`;
+    items.slice(0, 15).forEach((item, i) => {
+      if (item.track) section.appendChild(makeTrackRow(item.track, i + 1));
+    });
+    container.appendChild(section);
+  } catch {}
+}
+
+// ─── Download ─────────────────────────────────────────────────
+// Downloads work by getting the signed CDN URL and navigating to it directly.
+// This bypasses CORS (fetch() would be blocked by Tidal CDN).
+// The browser handles the download natively via Content-Disposition header.
+async function downloadTrack(trackJson) {
+  const track = JSON.parse(trackJson);
+  const dlProg = $('dl-progress');
+  const dlLabel = $('dl-label');
+  const dlSub = $('dl-sub');
+  const dlBar = $('dl-bar');
+
+  dlLabel.textContent = `Preparing: ${track.title}`;
+  dlSub.textContent = track.artist?.name || '';
+  dlBar.style.width = '10%';
+  dlProg.classList.add('active');
+
+  // Try qualities from best to most compatible for download
+  const qualityOrder = ['LOSSLESS', 'HIGH', 'LOW'];
+
+  try {
+    let url = null;
+    let ext = 'flac';
+    let resolvedQuality = '';
+
+    for (const quality of qualityOrder) {
+      try {
+        dlSub.textContent = `Trying ${qualityLabel(quality)}…`;
+        const trackData = await apiFetch(`/track/?id=${track.id}&quality=${quality}`);
+        const manifest = trackData.data.manifest;
+        const mimeType = trackData.data.manifestMimeType;
+
+        if (mimeType === 'application/dash+xml') {
+          // DASH (Hi-Res): extract the segment base URL from the MPD
+          const mpdText = atob(manifest);
+          const parser = new DOMParser();
+          const mpd = parser.parseFromString(mpdText, 'application/xml');
+          const initAttr = mpd.querySelector('SegmentTemplate')?.getAttribute('initialization');
+          if (initAttr) {
+            // The init URL points to the MP4 init segment — not directly downloadable as a whole file.
+            // Skip DASH and fall through to next quality which gives a direct URL.
+            continue;
+          }
+        } else {
+          // BTS manifest — has direct CDN URL
+          const decoded = JSON.parse(atob(manifest));
+          url = decoded.urls[0];
+          ext = decoded.mimeType === 'audio/flac' ? 'flac' : (decoded.mimeType === 'audio/mp4' ? 'm4a' : 'aac');
+          resolvedQuality = quality;
+          break;
+        }
+      } catch (e) {
+        console.warn(`Download quality ${quality} failed:`, e.message);
+      }
+    }
+
+    if (!url) throw new Error('No direct download URL could be resolved. The track may only be available as a DASH stream.');
+
+    dlBar.style.width = '60%';
+    const safeTitle = track.title.replace(/[<>:"/\\|?*]/g, '_');
+    const safeArtist = (track.artist?.name || 'Unknown').replace(/[<>:"/\\|?*]/g, '_');
+    const filename = `${safeArtist} - ${safeTitle}.${ext}`;
+
+    dlSub.textContent = `Downloading ${filename}…`;
+    dlBar.style.width = '80%';
+
+    if (window.location.protocol !== 'file:') {
+      // ✅ Proxy mode: server fetches from Tidal CDN and streams back with
+      // Content-Disposition: attachment — browser saves it as a real file.
+      const downloadUrl = proxyAudioUrl(url, filename, false);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      // Fallback when opened as file:// — try direct link (may not save correctly)
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.target = '_blank';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    dlBar.style.width = '100%';
+    toast(`Download started: ${track.title} (${qualityLabel(resolvedQuality)})`, 'success', '↓');
+  } catch (e) {
+    toast(`Download failed: ${e.message}`, 'error', '⚠');
+  } finally {
+    setTimeout(() => {
+      dlProg.classList.remove('active');
+      dlBar.style.width = '0%';
+    }, 1500);
+  }
+}
+
+// ─── Keyboard shortcuts ───────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); }
+  if (e.code === 'ArrowRight') { $('btn-next').click(); }
+  if (e.code === 'ArrowLeft') { $('btn-prev').click(); }
+  if (e.code === 'KeyF') { $('search-input').focus(); }
+});
+
+// ─── Initial UI state ─────────────────────────────────────────
+updateQueueUI();
+updateHistoryUI();
+</script>
+</body>
+</html>
